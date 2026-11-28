@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1795894116|6079988';
+const CACHE_VERSION = '1795895422|5318205';
 /** @type {string} */
 const CACHE_PREFIX = 'Underground Horr-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
