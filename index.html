@@ -106,10 +106,46 @@ body {
 (function () {
 	var ctxs = window.__uhAudioContexts = [];
 	window.__uhSounds = 0;
+	/* Temporary diagnostics (shown on the web main menu): audio events and errors. */
+	var log = window.__uhLog = [];
+	var t0 = Date.now();
+	function note(m) { log.push(((Date.now() - t0) / 1000).toFixed(1) + 's ' + String(m).slice(0, 90)); if (log.length > 12) log.shift(); }
+	window.__uhNote = note;
+	['error', 'warn'].forEach(function (k) {
+		var orig = console[k];
+		console[k] = function () { try { var m = Array.prototype.join.call(arguments, ' '); if (/audio|sound|context|worklet|sample/i.test(m)) note(k + ': ' + m); } catch (e) {} return orig.apply(console, arguments); };
+	});
+	window.addEventListener('unhandledrejection', function (e) { note('rejection: ' + (e.reason && (e.reason.message || e.reason))); });
+	var NL = String.fromCharCode(10);  /* no backslash escapes: the .cfg string would turn them into real newlines */
+	window.__uhAudioReport = function () {
+		var st = ctxs.map(function (c) { return c.state + ' ' + c.sampleRate + 'Hz t=' + c.currentTime.toFixed(1); }).join(' | ') || 'none';
+		var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+		var sess = navigator.audioSession ? navigator.audioSession.type : 'n/a';
+		var sil = silent ? (silent.paused ? 'paused' : 'playing') : 'none';
+		return 'contexts: ' + st + NL + 'sounds started: ' + window.__uhSounds + '   session: ' + sess + '   silent<audio>: ' + sil +
+			'   home-screen app: ' + (standalone ? 'yes' : 'no') + NL + log.join(NL);
+	};
+	window.__uhBeep = function () {
+		var c = ctxs[0];
+		if (!c) { note('beep: no context'); return; }
+		try {
+			var o = c.createOscillator(), g = c.createGain();
+			o.frequency.value = 660; g.gain.value = 0.3;
+			o.connect(g); g.connect(c.destination);
+			o.start(); o.stop(c.currentTime + 0.4);
+			note('beep started, ctx ' + c.state);
+		} catch (e) { note('beep error: ' + e.message); }
+	};
 	['AudioContext', 'webkitAudioContext'].forEach(function (name) {
 		var Orig = window[name];
 		if (!Orig) return;
-		var Wrapped = function (opts) { var c = opts === undefined ? new Orig() : new Orig(opts); ctxs.push(c); return c; };
+		var Wrapped = function (opts) {
+			var c = opts === undefined ? new Orig() : new Orig(opts);
+			ctxs.push(c);
+			note('context created: ' + c.state + ' ' + c.sampleRate + 'Hz');
+			c.addEventListener('statechange', function () { note('context -> ' + c.state); });
+			return c;
+		};
 		Wrapped.prototype = Orig.prototype;
 		window[name] = Wrapped;
 	});
@@ -135,9 +171,14 @@ body {
 		try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
 		try {
 			if (!silent) silent = silentAudio();
-			if (silent.paused) silent.play().catch(function () {});
-		} catch (e) {}
-		ctxs.forEach(function (c) { if (c.state !== 'running') { try { c.resume(); } catch (e) {} } });
+			if (silent.paused) silent.play().then(function () { note('silent audio playing'); }).catch(function (e) { note('silent audio blocked: ' + e.message); });
+		} catch (e) { note('silent audio error: ' + e.message); }
+		ctxs.forEach(function (c) {
+			if (c.state !== 'running') {
+				note('tap: resuming context (' + c.state + ')');
+				try { c.resume().then(function () { note('resume ok -> ' + c.state); }).catch(function (e) { note('resume failed: ' + e.message); }); } catch (e) { note('resume error: ' + e.message); }
+			}
+		});
 	}
 	['touchend', 'click', 'keydown'].forEach(function (t) { window.addEventListener(t, unlock, true); });
 })();
@@ -160,7 +201,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":33260004,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":33262068,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
